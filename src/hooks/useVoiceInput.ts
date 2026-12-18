@@ -48,6 +48,10 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): VoiceInputSta
   // Les résultats finaux peuvent arriver en plusieurs segments et même après
   // stop() : on les rassemble jusqu'à l'événement de fin de session.
   const lastFinalRef = useRef('');
+  // Meilleure transcription partielle : certains moteurs (mode continu)
+  // ne « finalisent » jamais, elle sert de repli à la fin de la session.
+  const lastPartialRef = useRef('');
+  // Évite de livrer deux fois la même transcription (result + end, end multiples).
   const deliveredRef = useRef(false);
 
   useSpeechRecognitionEvent('start', () => {
@@ -56,9 +60,13 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): VoiceInputSta
 
   useSpeechRecognitionEvent('end', () => {
     setListening(false);
-    if (!deliveredRef.current && lastFinalRef.current.trim()) {
+    // Repli : si aucun résultat définitif n'a jamais été livré, on transmet
+    // la meilleure transcription partielle — sinon l'aperçu et le bouton
+    // « Créer » n'apparaîtraient jamais sur ces moteurs.
+    const fallback = lastPartialRef.current.trim();
+    if (!deliveredRef.current && fallback) {
       deliveredRef.current = true;
-      onFinalTranscript?.(lastFinalRef.current.trim());
+      onFinalTranscript?.(fallback);
     }
   });
 
@@ -68,7 +76,15 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): VoiceInputSta
     if (event.isFinal) {
       lastFinalRef.current = [lastFinalRef.current, transcript].filter(Boolean).join(' ');
       setTranscript(lastFinalRef.current);
+      // Livraison immédiate : l'aperçu et le bouton « Créer » apparaissent
+      // sans attendre la fin de la session.
+      const finalText = lastFinalRef.current.trim();
+      if (finalText) {
+        deliveredRef.current = true;
+        onFinalTranscript?.(finalText);
+      }
     } else {
+      lastPartialRef.current = transcript;
       setTranscript([lastFinalRef.current, transcript].filter(Boolean).join(' '));
     }
   });
@@ -95,6 +111,7 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): VoiceInputSta
     setError(null);
     setTranscript('');
     lastFinalRef.current = '';
+    lastPartialRef.current = '';
     deliveredRef.current = false;
     const permission = await ExpoSpeechRecognitionModule.requestPermissionsAsync();
     if (!permission.granted) {
@@ -123,6 +140,9 @@ export function useVoiceInput(options: UseVoiceInputOptions = {}): VoiceInputSta
     setTranscript('');
     setError(null);
     lastFinalRef.current = '';
+    lastPartialRef.current = '';
+    // On abandonne l'écoute : bloque toute livraison tardive d'un segment
+    // qui arriverait après la bascule vers le clavier.
     deliveredRef.current = true;
   }, []);
 

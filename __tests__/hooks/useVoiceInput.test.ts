@@ -87,19 +87,42 @@ describe('useVoiceInput', () => {
     expect(onFinalTranscript).toHaveBeenCalledWith('Appeler maman demain à 18h');
   });
 
-  it('rassemble les segments et attend les résultats arrivant après stop', async () => {
+  it('livre chaque segment définitif immédiatement, même après stop', async () => {
     const onFinalTranscript = jest.fn();
     const { result } = renderHook(() => useVoiceInput({ onFinalTranscript }));
     await act(async () => { await result.current.start(); });
     act(() => {
       emit('result', { results: [{ transcript: 'Appeler Paul à 10h' }], isFinal: true });
+    });
+    // Premier segment : l'aperçu est livré sans attendre la fin de la session.
+    expect(onFinalTranscript).toHaveBeenCalledTimes(1);
+    expect(onFinalTranscript).toHaveBeenLastCalledWith('Appeler Paul à 10h');
+    act(() => {
       result.current.stop();
       emit('result', { results: [{ transcript: 'puis acheter du pain à 17h' }], isFinal: true });
       emit('end');
       emit('end');
     });
+    // Second segment : livré aussi, sans double livraison au « end ».
+    expect(onFinalTranscript).toHaveBeenCalledTimes(2);
+    expect(onFinalTranscript).toHaveBeenLastCalledWith(
+      'Appeler Paul à 10h puis acheter du pain à 17h',
+    );
+  });
+
+  it('livre la transcription partielle si le moteur ne finalise jamais', async () => {
+    const onFinalTranscript = jest.fn();
+    const { result } = renderHook(() => useVoiceInput({ onFinalTranscript }));
+    await act(async () => { await result.current.start(); });
+    act(() => {
+      // Mode continu : uniquement des résultats intermédiaires…
+      emit('result', { results: [{ transcript: 'Acheter du lait demain matin' }], isFinal: false });
+      emit('end');
+    });
+    // … et pourtant l'aperçu est livré : sans ce repli, le bouton « Créer »
+    // n'apparaîtrait jamais sur ces téléphones.
     expect(onFinalTranscript).toHaveBeenCalledTimes(1);
-    expect(onFinalTranscript).toHaveBeenCalledWith('Appeler Paul à 10h puis acheter du pain à 17h');
+    expect(onFinalTranscript).toHaveBeenCalledWith('Acheter du lait demain matin');
   });
 
   it('ne transmet rien si aucune phrase finale n\u2019a été reçue', async () => {
