@@ -1,0 +1,25 @@
+# Dépendances
+node_modules/
+
+# Expo
+.expo/
+dist/
+web-build/
+expo-env.d.ts
+
+# Android : les sources natives sont versionnées (module SpeechAlarm), mais
+# jamais les artefacts de build, la configuration locale ni les secrets.
+android/.gradle/
+android/build/
+android/app/build/
+android/local.properties
+android/app/*.keystore
+android/gradle.properties
+
+# Tests
+coverage/
+
+# Divers
+*.log
+.DS_Store
+*.tsbuildinfo
